@@ -17,6 +17,10 @@ A simple Task Management REST API built with **FastAPI**.
 - Uvicorn
 - Pydantic
 
+## Requirements
+
+- Python 3.9+
+
 ## Installation
 
 ```bash
@@ -42,20 +46,20 @@ http://127.0.0.1:8000/docs
 ## API Endpoints
 
 | Method | Endpoint | Description |
-|---------|----------|-------------|
-| GET | / | API information |
-| GET | /health | Health check |
-| GET | /tasks | Get all tasks |
-| GET | /tasks/{id} | Get task by ID |
-| POST | /tasks | Create task |
-| PUT | /tasks/{id} | Update task |
-| DELETE | /tasks/{id} | Delete task |
+|--------|----------|-------------|
+| GET | `/` | API information |
+| GET | `/health` | Health check |
+| GET | `/tasks` | Get all tasks |
+| GET | `/tasks/{id}` | Get task by ID |
+| POST | `/tasks` | Create task |
+| PUT | `/tasks/{id}` | Update task |
+| DELETE | `/tasks/{id}` | Delete task |
 
 ## Example POST Request
 
 ```json
 {
-    "title": "Buy milk"
+  "title": "Buy milk"
 }
 ```
 
@@ -63,8 +67,8 @@ http://127.0.0.1:8000/docs
 
 ```json
 {
-    "id": 4,
-    "title": "Buy milk",
-    "done": false
+  "id": 4,
+  "title": "Buy milk",
+  "done": false
 }
-```# flyrank-backend-assignment1
+```
