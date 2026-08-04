@@ -1,102 +1,183 @@
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from sqlmodel import SQLModel, Field, Session, create_engine, select
+from typing import Optional
 
-app = FastAPI()
+app = FastAPI(
+    title="FlyRank Task API",
+    description="A simple Task Management REST API built with FastAPI.",
+    version="2.0.0",
+)
 
-class TaskCreate(BaseModel):
+DATABASE_URL = "sqlite:///tasks.db"
+
+
+engine = create_engine(DATABASE_URL, echo=False)
+
+def create_db_and_tables():
+    SQLModel.metadata.create_all(engine)
+
+    with Session(engine) as session:
+        existing_tasks = session.exec(select(Task)).all()
+
+        if not existing_tasks:
+            sample_tasks = [
+                Task(title="Learn FastAPI", done=False),
+                Task(title="Build CRUD API", done=False),
+                Task(title="Submit FlyRank assignment", done=True),
+            ]
+
+            session.add_all(sample_tasks)
+            session.commit()
+
+
+class Task(SQLModel, table=True):
+    __tablename__ = "tasks"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    title: str
+    done: bool = False
+
+
+class TaskCreate(SQLModel):
     title: str
 
-class TaskUpdate(BaseModel):
+
+class TaskUpdate(SQLModel):
     title: str
     done: bool
 
-tasks = [
-    {
-        "id": 1,
-        "title": "Learn FastAPI",
-        "done": False
-    },
-    {
-        "id": 2,
-        "title": "Build CRUD API",
-        "done": False
-    },
-    {
-        "id": 3,
-        "title": "Submit FlyRank assignment",
-        "done": True
-    }
-]
+
+@app.on_event("startup")
+def on_startup():
+    create_db_and_tables()
 
 
-@app.get("/")
+@app.get(
+    "/",
+    summary="API Information",
+    description="Returns basic information about the API.",
+)
 def root():
     return {
         "name": "Task API",
-        "version": "1.0",
-        "endpoints": ["/tasks"]
+        "version": "2.0.0",
+        "endpoints": [
+            "/health",
+            "/tasks",
+        ],
     }
 
 
-@app.get("/health")
+@app.get(
+    "/health",
+    summary="Health Check",
+    description="Checks whether the API is running.",
+)
 def health():
-    return {
-        "status": "ok"
-    }
+    return {"status": "ok"}
 
 
-@app.get("/tasks")
+@app.get(
+    "/tasks",
+    response_model=list[Task],
+    summary="Get All Tasks",
+    description="Returns all tasks stored in the SQLite database.",
+)
 def get_tasks():
-    return tasks
+    with Session(engine) as session:
+        tasks = session.exec(select(Task)).all()
+        return tasks
 
-@app.get("/tasks/{task_id}")
+
+@app.get(
+    "/tasks/{task_id}",
+    response_model=Task,
+    summary="Get Task by ID",
+    description="Returns a single task using its ID.",
+)
 def get_task(task_id: int):
+    with Session(engine) as session:
+        task = session.get(Task, task_id)
 
-    for task in tasks:
-        if task["id"] == task_id:
+        if task:
             return task
 
     raise HTTPException(
         status_code=404,
-        detail=f"Task {task_id} not found"
+        detail=f"Task {task_id} not found",
     )
 
-@app.post("/tasks", status_code=201)
+
+@app.post(
+    "/tasks",
+    response_model=Task,
+    status_code=201,
+    summary="Create Task",
+    description="Creates a new task.",
+)
+
+
 def create_task(task: TaskCreate):
+    with Session(engine) as session:
+        new_task = Task(
+            title=task.title,
+            done=False
+        )
 
-    new_task = {
-        "id": len(tasks) + 1,
-        "title": task.title,
-        "done": False
-    }
+        session.add(new_task)
+        session.commit()
+        session.refresh(new_task)
 
-    tasks.append(new_task)
+        return new_task
 
-    return new_task
 
-@app.put("/tasks/{task_id}")
+@app.put(
+    "/tasks/{task_id}",
+    response_model=Task,
+    summary="Update Task",
+    description="Updates an existing task.",
+)
+
+
 def update_task(task_id: int, updated_task: TaskUpdate):
+    with Session(engine) as session:
+        task = session.get(Task, task_id)
 
-    for task in tasks:
-        if task["id"] == task_id:
-            task["title"] = updated_task.title
-            task["done"] = updated_task.done
-            return task
+        if not task:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Task {task_id} not found",
+            )
 
-    raise HTTPException(
-        status_code=404,
-        detail=f"Task {task_id} not found"
-    )
+        task.title = updated_task.title
+        task.done = updated_task.done
 
-@app.delete("/tasks/{task_id}", status_code=204)
+        session.add(task)
+        session.commit()
+        session.refresh(task)
+
+        return task
+
+
+@app.delete(
+    "/tasks/{task_id}",
+    status_code=204,
+    summary="Delete Task",
+    description="Deletes a task using its ID.",
+)
+
+
 def delete_task(task_id: int):
+    with Session(engine) as session:
+        task = session.get(Task, task_id)
 
-    for index, task in enumerate(tasks):
-        if task["id"] == task_id:
-            tasks.pop(index)
-            return
+        if not task:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Task {task_id} not found",
+            )
 
-    raise HTTPException(
-        status_code=404,
-        detail=f"Task {task_id} not found"
-    )
+        session.delete(task)
+        session.commit()
+
+        return
