@@ -1,8 +1,9 @@
-from fastapi import FastAPI, status
-from pydantic import BaseModel
+from fastapi import FastAPI, Header, HTTPException
 from dotenv import load_dotenv
 from supabase import create_client, Client
+from pydantic import BaseModel
 import os
+from typing import Optional
 
 load_dotenv()
 
@@ -37,51 +38,79 @@ def health():
     }
 
 
-@app.post("/auth/signup", status_code=status.HTTP_201_CREATED)
+@app.post("/auth/signup", status_code=201)
 def signup(data: AuthRequest):
     if not data.email or not data.password:
-        return {
-            "error": "Email and password are required"
-        }
+        raise HTTPException(
+            status_code=400,
+            detail="Email and password are required"
+        )
 
     response = supabase.auth.sign_up({
         "email": data.email,
-        "password": data.password,
+        "password": data.password
     })
 
     if response.user is None:
-        return {
-            "error": "Signup failed"
-        }
+        raise HTTPException(
+            status_code=400,
+            detail="Signup failed"
+        )
 
     return {
-        "user": response.user.model_dump()
+        "user": response.user
     }
 
 
 @app.post("/auth/login")
 def login(data: AuthRequest):
     if not data.email or not data.password:
-        return {
-            "error": "Email and password are required"
-        }
+        raise HTTPException(
+            status_code=400,
+            detail="Email and password are required"
+        )
 
     try:
         response = supabase.auth.sign_in_with_password({
             "email": data.email,
-            "password": data.password,
+            "password": data.password
         })
     except Exception:
-        return {
-            "error": "Invalid login credentials"
-        }
-
-    if response.session is None:
-        return {
-            "error": "Invalid login credentials"
-        }
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid login credentials"
+        )
 
     return {
         "access_token": response.session.access_token,
-        "refresh_token": response.session.refresh_token,
+        "refresh_token": response.session.refresh_token
+    }
+
+
+@app.get("/public/info")
+def public_info():
+    return {
+        "message": "Welcome stranger! This info is public."
+    }
+
+
+@app.get("/protected/profile")
+def protected_profile(authorization: Optional[str] = Header(default=None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Access token required"
+        )
+
+    token = authorization.replace("Bearer ", "", 1).strip()
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Access token required"
+        )
+
+    return {
+        "message": "Protected profile endpoint",
+        "token_received": True
     }
