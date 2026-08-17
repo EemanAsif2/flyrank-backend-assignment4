@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Depends
 from dotenv import load_dotenv
 from supabase import create_client, Client
 from pydantic import BaseModel
@@ -94,8 +94,7 @@ def public_info():
     }
 
 
-@app.get("/protected/profile")
-def protected_profile(authorization: Optional[str] = Header(default=None)):
+def get_current_user(authorization: Optional[str] = Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=401,
@@ -110,7 +109,64 @@ def protected_profile(authorization: Optional[str] = Header(default=None)):
             detail="Access token required"
         )
 
+    try:
+        response = supabase.auth.get_user(token)
+        user = response.user
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token"
+        )
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token"
+        )
+
+    return user
+
+
+@app.get("/protected/profile")
+def protected_profile(user=Depends(get_current_user)):
     return {
-        "message": "Protected profile endpoint",
-        "token_received": True
+        "id": user.id,
+        "email": user.email,
+        "created_at": user.created_at
     }
+
+
+@app.get("/protected/dashboard")
+def protected_dashboard(user=Depends(get_current_user)):
+    return {
+        "message": "Welcome to your protected dashboard",
+        "user_id": user.id
+    }
+
+
+@app.post("/auth/logout", status_code=204)
+def logout(authorization: Optional[str] = Header(default=None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Access token required"
+        )
+
+    token = authorization.replace("Bearer ", "", 1).strip()
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Access token required"
+        )
+
+    try:
+        supabase.auth.sign_out()
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token"
+
+        )
+
+    return None
